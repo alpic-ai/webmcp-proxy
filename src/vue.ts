@@ -49,8 +49,10 @@ export function useWebMcpProxy(
   ) as Ref<WebMcpProxyStatus>;
   const error = ref<Error | null>(null) as Ref<Error | null>;
   let proxy: WebMcpProxyInstance | null = null;
+  let connectGeneration = 0;
 
   async function connect() {
+    const current = ++connectGeneration;
     proxy?.disconnect();
     proxy = null;
 
@@ -60,18 +62,30 @@ export function useWebMcpProxy(
     try {
       const opts = toValue(options);
       const instance = await createWebMcpProxy(opts);
+      if (current !== connectGeneration) {
+        await instance.disconnect();
+        return;
+      }
       proxy = instance;
       tools.value = instance.tools;
       status.value = "connected";
     } catch (err) {
+      if (current !== connectGeneration) {
+        return;
+      }
       error.value = err instanceof Error ? err : new Error(String(err));
       status.value = "error";
     }
   }
 
-  watch(() => toValue(options).url, connect, { immediate: true });
+  watch(
+    [() => toValue(options).url, () => toValue(options).credentials],
+    connect,
+    { immediate: true },
+  );
 
   onUnmounted(() => {
+    connectGeneration++;
     proxy?.disconnect();
     proxy = null;
   });
@@ -101,11 +115,17 @@ export const WebMCPProxy = defineComponent({
       type: Object as PropType<Record<string, string>>,
       default: undefined,
     },
+    /** Controls whether credentials (such as cookies) are sent with requests to the MCP server. */
+    credentials: {
+      type: String as PropType<RequestCredentials>,
+      default: undefined,
+    },
   },
   setup(props) {
     useWebMcpProxy(() => ({
       url: props.url,
       headers: props.headers,
+      credentials: props.credentials,
     }));
 
     return () => null;

@@ -88,7 +88,7 @@ export function WebMCPProxy({
       proxyRef.current?.disconnect();
       proxyRef.current = null;
     };
-  }, [options.url]);
+  }, [options.url, options.credentials]);
 
   return null;
 }

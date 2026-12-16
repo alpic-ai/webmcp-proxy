@@ -8,6 +8,8 @@ export interface WebMcpProxyOptions {
   url: string;
   /** Additional headers sent with every request to the MCP server (e.g. `Authorization`). */
   headers?: Record<string, string>;
+  /** Controls whether credentials (such as cookies) are sent with requests to the MCP server. */
+  credentials?: RequestCredentials;
 }
 
 export type WebMcpProxyStatus =

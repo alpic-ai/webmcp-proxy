@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   callTool: vi.fn(),
   close: vi.fn(),
   installWebMCP: vi.fn(),
+  streamableTransport: vi.fn(),
+  sseTransport: vi.fn(),
 }));
 
 vi.mock("@modelcontextprotocol/client", () => ({
@@ -15,8 +17,16 @@ vi.mock("@modelcontextprotocol/client", () => ({
     callTool = mocks.callTool;
     close = mocks.close;
   },
-  StreamableHTTPClientTransport: class {},
-  SSEClientTransport: class {},
+  StreamableHTTPClientTransport: class {
+    constructor(url: URL, options?: unknown) {
+      mocks.streamableTransport(url, options);
+    }
+  },
+  SSEClientTransport: class {
+    constructor(url: URL, options?: unknown) {
+      mocks.sseTransport(url, options);
+    }
+  },
 }));
 
 vi.mock("@w3c/webmcp-polyfill", () => ({
@@ -172,5 +182,76 @@ describe("WebMCP proxy registration", () => {
     expect(console.error).toHaveBeenCalledOnce();
     await proxy.disconnect();
     expect(native.registerTool.mock.calls[1][1].signal.aborted).toBe(true);
+  });
+
+  it("omits transport options when neither headers nor credentials are given", async () => {
+    const native = context();
+    vi.stubGlobal("document", { modelContext: native });
+
+    const proxy = await createWebMcpProxy(options);
+
+    expect(mocks.streamableTransport).toHaveBeenCalledWith(new URL(options.url), undefined);
+    await proxy.disconnect();
+  });
+
+  it("forwards credentials and headers to Streamable HTTP transport", async () => {
+    const native = context();
+    vi.stubGlobal("document", { modelContext: native });
+
+    const proxy = await createWebMcpProxy({
+      ...options,
+      credentials: "include",
+    });
+
+    expect(mocks.streamableTransport).toHaveBeenCalledWith(new URL(options.url), {
+      requestInit: { credentials: "include" },
+    });
+    await proxy.disconnect();
+
+    const combined = await createWebMcpProxy({
+      ...options,
+      headers: { "x-custom": "1" },
+      credentials: "include",
+    });
+
+    expect(mocks.streamableTransport).toHaveBeenLastCalledWith(new URL(options.url), {
+      requestInit: {
+        headers: { "x-custom": "1" },
+        credentials: "include",
+      },
+    });
+    await combined.disconnect();
+  });
+
+  it("forwards credentials via fetch wrapper when falling back to SSE transport", async () => {
+    const native = context();
+    const fetchSpy = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("document", { modelContext: native });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    for (const credentials of ["include", "omit"] as const) {
+      mocks.connect.mockRejectedValueOnce(new Error("Streamable HTTP unsupported"));
+
+      const proxy = await createWebMcpProxy({
+        ...options,
+        headers: { "x-custom": "1" },
+        credentials,
+      });
+
+      expect(mocks.sseTransport).toHaveBeenLastCalledWith(new URL(options.url), {
+        requestInit: {
+          headers: { "x-custom": "1" },
+          credentials,
+        },
+        fetch: expect.any(Function),
+      });
+
+      const transportOptions = mocks.sseTransport.mock.calls.at(-1)?.[1] as {
+        fetch: (input: string | URL, init?: RequestInit) => Promise<Response>;
+      };
+      await transportOptions.fetch(options.url, { credentials: "same-origin" });
+      expect(fetchSpy).toHaveBeenLastCalledWith(options.url, { credentials });
+      await proxy.disconnect();
+    }
   });
 });
