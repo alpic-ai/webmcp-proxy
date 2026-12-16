@@ -51,11 +51,13 @@ async function connectWithFallback(
     // Streamable HTTP failed — fall back to legacy SSE transport.
   }
 
+  const sseFetch = options.credentials
+    ? (input: string | URL, init?: RequestInit) =>
+        fetch(input, { ...init, credentials: options.credentials })
+    : undefined;
   const sseOptions = {
     ...(requestInit ? { requestInit } : {}),
-    ...(options.credentials === "include"
-      ? { eventSourceInit: { withCredentials: true } }
-      : {}),
+    ...(sseFetch ? { fetch: sseFetch } : {}),
   };
   transport = new SSEClientTransport(
     parsedUrl,

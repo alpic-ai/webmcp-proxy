@@ -49,8 +49,10 @@ export function useWebMcpProxy(
   ) as Ref<WebMcpProxyStatus>;
   const error = ref<Error | null>(null) as Ref<Error | null>;
   let proxy: WebMcpProxyInstance | null = null;
+  let connectGeneration = 0;
 
   async function connect() {
+    const current = ++connectGeneration;
     proxy?.disconnect();
     proxy = null;
 
@@ -60,10 +62,17 @@ export function useWebMcpProxy(
     try {
       const opts = toValue(options);
       const instance = await createWebMcpProxy(opts);
+      if (current !== connectGeneration) {
+        await instance.disconnect();
+        return;
+      }
       proxy = instance;
       tools.value = instance.tools;
       status.value = "connected";
     } catch (err) {
+      if (current !== connectGeneration) {
+        return;
+      }
       error.value = err instanceof Error ? err : new Error(String(err));
       status.value = "error";
     }
@@ -76,6 +85,7 @@ export function useWebMcpProxy(
   );
 
   onUnmounted(() => {
+    connectGeneration++;
     proxy?.disconnect();
     proxy = null;
   });
