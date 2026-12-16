@@ -69,7 +69,11 @@ export function useWebMcpProxy(
     }
   }
 
-  watch(() => toValue(options).url, connect, { immediate: true });
+  watch(
+    [() => toValue(options).url, () => toValue(options).credentials],
+    connect,
+    { immediate: true },
+  );
 
   onUnmounted(() => {
     proxy?.disconnect();
@@ -101,11 +105,17 @@ export const WebMCPProxy = defineComponent({
       type: Object as PropType<Record<string, string>>,
       default: undefined,
     },
+    /** Controls whether credentials (such as cookies) are sent with requests to the MCP server. */
+    credentials: {
+      type: String as PropType<RequestCredentials>,
+      default: undefined,
+    },
   },
   setup(props) {
     useWebMcpProxy(() => ({
       url: props.url,
       headers: props.headers,
+      credentials: props.credentials,
     }));
 
     return () => null;

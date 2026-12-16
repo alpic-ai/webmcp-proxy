@@ -18,13 +18,25 @@ export type {
   McpToolResult,
 } from "./types.js";
 
+function buildRequestInit(
+  options: Pick<WebMcpProxyOptions, "headers" | "credentials">,
+): RequestInit | undefined {
+  if (!options.headers && !options.credentials) {
+    return undefined;
+  }
+  return {
+    ...(options.headers ? { headers: options.headers } : {}),
+    ...(options.credentials ? { credentials: options.credentials } : {}),
+  };
+}
+
 async function connectWithFallback(
   url: string,
-  headers?: Record<string, string>,
+  options: Pick<WebMcpProxyOptions, "headers" | "credentials">,
 ): Promise<Client> {
   const client = new Client({ name: "webmcp-proxy", version: "0.0.1" });
   const parsedUrl = new URL(url);
-  const requestInit = headers ? { headers } : undefined;
+  const requestInit = buildRequestInit(options);
 
   let transport: Transport;
 
@@ -39,9 +51,15 @@ async function connectWithFallback(
     // Streamable HTTP failed — fall back to legacy SSE transport.
   }
 
+  const sseOptions = {
+    ...(requestInit ? { requestInit } : {}),
+    ...(options.credentials === "include"
+      ? { eventSourceInit: { withCredentials: true } }
+      : {}),
+  };
   transport = new SSEClientTransport(
     parsedUrl,
-    requestInit ? { requestInit } : undefined,
+    Object.keys(sseOptions).length > 0 ? sseOptions : undefined,
   );
   await client.connect(transport);
   return client;
@@ -72,7 +90,7 @@ export async function createWebMcpProxy(
     return noop;
   }
 
-  const client = await connectWithFallback(options.url, options.headers);
+  const client = await connectWithFallback(options.url, options);
 
   const { tools: mcpTools } = await client.listTools();
 

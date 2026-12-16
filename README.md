@@ -61,10 +61,11 @@ import { WebMCPProxy } from "webmcp-proxy/vue";
 
 All variants accept the same core options:
 
-| Option    | Type                     | Required | Description                                                       |
-| --------- | ------------------------ | -------- | ----------------------------------------------------------------- |
-| `url`     | `string`                 | Yes      | URL of the remote MCP server                                      |
-| `headers` | `Record<string, string>` | No       | Additional headers sent with every request (e.g. `Authorization`) |
+| Option        | Type                     | Required | Description                                                               |
+| ------------- | ------------------------ | -------- | ------------------------------------------------------------------------- |
+| `url`         | `string`                 | Yes      | URL of the remote MCP server                                              |
+| `headers`     | `Record<string, string>` | No       | Additional headers sent with every request (e.g. `Authorization`)         |
+| `credentials` | `RequestCredentials`     | No       | Fetch credentials mode for cookie-authenticated endpoints (`"include"`)   |
 
 ## How it works
 
